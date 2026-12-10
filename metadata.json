@@ -1,0 +1,6 @@
+{
+  "name": "ArusGudang WMS",
+  "description": "Sistem manajemen gudang berbasis web dengan kontrol stok batch dan laporan pengiriman otomatis metode FIFO.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,455 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Master SKU biji plastik BMA Semarang (Kode SKU, Nama Barang, Grade, Supplier, Curah/Pallet, dan Total Stok).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID/ID ruang kerja gudang",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sku": {
+          "type": "string",
+          "description": "Kode SKU unik biji plastik",
+          "minLength": 2,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-\\.]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Nama barang biji plastik",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "grade": {
+          "type": "string",
+          "description": "Grade resin / biji plastik",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "supplier": {
+          "type": "string",
+          "description": "Nama supplier utama",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "handlingType": {
+          "type": "string",
+          "enum": ["Curah", "Pallet"],
+          "description": "Curah (50 zak/pallet) atau Pallet (55 zak/pallet); 1 zak = 25 kg"
+        },
+        "totalStock": {
+          "type": "number",
+          "description": "Total sisa stok aktif seluruh lot dalam zak"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan dokumen"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir"
+        }
+      },
+      "required": [
+        "ownerId",
+        "sku",
+        "name",
+        "grade",
+        "supplier",
+        "handlingType",
+        "totalStock",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WarehouseLocation": {
+      "title": "WarehouseLocation",
+      "description": "Master Lokasi gudang berisi Kode Lokasi, Zona, Jenis (Curah/Pallet), Kapasitas Maksimal Zak, dan Jumlah Barang (zak).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "ID ruang kerja gudang",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "area": {
+          "type": "string",
+          "description": "Nama Zona gudang",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "areaNo": {
+          "type": "string",
+          "description": "Kode Lokasi pada denah",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "handlingType": {
+          "type": "string",
+          "enum": ["Curah", "Pallet"],
+          "description": "Jenis kapasitas lokasi: Curah (50 zak/pallet) atau Pallet (55 zak/pallet)"
+        },
+        "capacityZak": {
+          "type": "number",
+          "description": "Kapasitas maksimal penyimpanan dalam zak"
+        },
+        "occupiedZak": {
+          "type": "number",
+          "description": "Jumlah barang terisi saat ini dalam zak"
+        },
+        "notes": {
+          "type": "string",
+          "description": "Keterangan lokasi",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu dibuat"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu diperbarui"
+        }
+      },
+      "required": [
+        "ownerId",
+        "area",
+        "areaNo",
+        "handlingType",
+        "capacityZak",
+        "occupiedZak",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StockBatch": {
+      "title": "StockBatch",
+      "description": "Lot penerimaan stok biji plastik (mendukung multi-lot per kedatangan) untuk pengeluaran metode FIFO atau request lokasi khusus.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "ID ruang kerja gudang",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productId": {
+          "type": "string",
+          "description": "ID dokumen produk induk",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sku": {
+          "type": "string",
+          "description": "Kode SKU produk",
+          "minLength": 2,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-\\.]+$"
+        },
+        "productName": {
+          "type": "string",
+          "description": "Nama barang",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "grade": {
+          "type": "string",
+          "description": "Grade biji plastik",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "handlingType": {
+          "type": "string",
+          "enum": ["Curah", "Pallet"],
+          "description": "Jenis penanganan Curah atau Pallet"
+        },
+        "batchCode": {
+          "type": "string",
+          "description": "Nomor Lot barang masuk",
+          "minLength": 2,
+          "maxLength": 60,
+          "pattern": "^[a-zA-Z0-9_\\-\\.]+$"
+        },
+        "receiptNo": {
+          "type": "string",
+          "description": "Nomor referensi kedatangan multi-lot",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "locationId": {
+          "type": "string",
+          "description": "ID dokumen lokasi penyimpanan",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "areaName": {
+          "type": "string",
+          "description": "Nama Zona penyimpanan",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "rackLocation": {
+          "type": "string",
+          "description": "Kode Lokasi penyimpanan lot",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "supplier": {
+          "type": "string",
+          "description": "Nama supplier barang",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "initialQty": {
+          "type": "number",
+          "description": "Jumlah zak saat diterima"
+        },
+        "remainingQty": {
+          "type": "number",
+          "description": "Sisa zak aktif pada lot ini"
+        },
+        "unitCost": {
+          "type": "number",
+          "description": "Harga pokok per zak (IDR)"
+        },
+        "receivedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu kedatangan barang untuk penentuan urutan FIFO"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "depleted"],
+          "description": "Status ketersediaan lot"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pencatatan"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir"
+        }
+      },
+      "required": [
+        "ownerId",
+        "productId",
+        "sku",
+        "productName",
+        "grade",
+        "handlingType",
+        "batchCode",
+        "receiptNo",
+        "locationId",
+        "areaName",
+        "rackLocation",
+        "supplier",
+        "initialQty",
+        "remainingQty",
+        "unitCost",
+        "receivedAt",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Shipment": {
+      "title": "Shipment",
+      "description": "Laporan pengiriman barang keluar otomatis metode FIFO atau Request Lokasi Khusus.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shipmentNumber": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sku": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-\\.]+$" },
+        "productName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "grade": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "handlingType": { "type": "string", "enum": ["Curah", "Pallet"] },
+        "dispatchMode": { "type": "string", "enum": ["FIFO", "CUSTOM_LOCATION"] },
+        "requestedLocation": { "type": "string", "maxLength": 60 },
+        "destination": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "recipientName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "totalQty": { "type": "number" },
+        "totalWeightKg": { "type": "number" },
+        "totalValue": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "fifoAllocations": { "type": "array" },
+        "status": { "type": "string", "enum": ["Dikirim", "Selesai"] },
+        "shippedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "shipmentNumber", "productId", "sku", "productName", "grade",
+        "handlingType", "dispatchMode", "requestedLocation", "destination",
+        "recipientName", "totalQty", "totalWeightKg", "totalValue", "notes",
+        "fifoAllocations", "status", "shippedAt", "createdAt", "updatedAt"
+      ]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Catatan kartu stok mutasi masuk, keluar FIFO, keluar lokasi khusus, dan stok opname.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["INBOUND", "OUTBOUND_FIFO", "OUTBOUND_CUSTOM", "OPNAME"] },
+        "referenceNo": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sku": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-\\.]+$" },
+        "productName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "batchCode": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "rackLocation": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "qty": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "note": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "type", "referenceNo", "productId", "sku", "productName",
+        "batchCode", "rackLocation", "qty", "balanceAfter", "unit", "note", "createdAt"
+      ]
+    },
+    "StockOpname": {
+      "title": "StockOpname",
+      "description": "Catatan audit stok opname fisik vs sistem per lot dan lokasi.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "opnameNo": { "type": "string", "minLength": 2, "maxLength": 50 },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sku": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "productName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "batchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "batchCode": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "locationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rackLocation": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "systemQty": { "type": "number" },
+        "physicalQty": { "type": "number" },
+        "varianceQty": { "type": "number" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "auditorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "opnameNo", "productId", "sku", "productName", "batchId",
+        "batchCode", "locationId", "rackLocation", "systemQty", "physicalQty",
+        "varianceQty", "reason", "auditorName", "createdAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Rekap transaksi pembelian/penjualan dan status pembayaran.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "txType": { "type": "string", "enum": ["PEMBELIAN", "PENJUALAN"] },
+        "referenceNo": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "counterparty": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "totalQtyZak": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["Belum Lunas", "Sebagian", "Lunas"] },
+        "paymentMethod": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "dueDate": { "type": "string", "maxLength": 30 },
+        "notes": { "type": "string", "maxLength": 200 },
+        "txDate": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "txType", "referenceNo", "counterparty", "description",
+        "totalQtyZak", "totalAmount", "paidAmount", "paymentStatus",
+        "paymentMethod", "dueDate", "notes", "txDate", "createdAt", "updatedAt"
+      ]
+    },
+    "Inspection": {
+      "title": "Inspection",
+      "description": "Hasil pengecekan operasional Forklift, Genset, Mesin Wrapp, dan Kelayakan Bangunan.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["FORKLIFT", "GENSET", "MESIN_WRAPP", "BANGUNAN"] },
+        "unitName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "inspectorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "overallStatus": { "type": "string", "enum": ["Layak", "Perlu Perawatan", "Rusak"] },
+        "checklist": { "type": "array" },
+        "summaryNote": { "type": "string", "maxLength": 300 },
+        "checkedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "category", "unitName", "inspectorName", "overallStatus",
+        "checklist", "summaryNote", "checkedAt", "createdAt", "updatedAt"
+      ]
+    },
+    "WarehouseMeta": {
+      "title": "WarehouseMeta",
+      "description": "Status inisialisasi data contoh gudang per ruang kerja.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sampleSeeded": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "sampleSeeded", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Master SKU biji plastik BMA Semarang."
+    },
+    "/warehouseLocations/{locationId}": {
+      "schema": { "$ref": "#/entities/WarehouseLocation" },
+      "description": "Master Lokasi gudang (Kode Lokasi, Zona, Jenis Curah/Pallet, Kapasitas Maksimal Zak)."
+    },
+    "/stockBatches/{batchId}": {
+      "schema": { "$ref": "#/entities/StockBatch" },
+      "description": "Lot barang masuk (multi-lot) dengan timestamp FIFO."
+    },
+    "/shipments/{shipmentId}": {
+      "schema": { "$ref": "#/entities/Shipment" },
+      "description": "Laporan pengiriman otomatis metode FIFO atau Request Lokasi Khusus."
+    },
+    "/stockMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Kartu stok mutasi barang masuk, keluar, dan opname."
+    },
+    "/stockOpnames/{opnameId}": {
+      "schema": { "$ref": "#/entities/StockOpname" },
+      "description": "Riwayat audit stok opname fisik vs sistem."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Rekap transaksi pembelian/penjualan dan status pembayaran."
+    },
+    "/inspections/{inspectionId}": {
+      "schema": { "$ref": "#/entities/Inspection" },
+      "description": "Hasil pengecekan Forklift, Genset, Mesin Wrapp, dan Kelayakan Bangunan."
+    },
+    "/warehouseMeta/{metaId}": {
+      "schema": { "$ref": "#/entities/WarehouseMeta" },
+      "description": "Dokumen penanda inisialisasi gudang."
+    }
+  }
+}

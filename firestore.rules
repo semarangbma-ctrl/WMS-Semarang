@@ -1,0 +1,44 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /test/connection {
+      allow get: if request.time != null;
+    }
+
+    match /{col}/{docId} {
+      allow read: if col in [
+          'products', 'warehouseLocations', 'stockBatches', 'shipments',
+          'stockMovements', 'stockOpnames', 'transactions', 'inspections', 'warehouseMeta'
+        ] && resource.data.ownerId == 'bma_semarang';
+
+      allow delete: if col in [
+          'products', 'warehouseLocations', 'stockBatches', 'transactions', 'inspections'
+        ] && resource.data.ownerId == 'bma_semarang';
+
+      allow create: if request.resource.data.ownerId == 'bma_semarang' &&
+        request.resource.data.createdAt == request.time && (
+          (col == 'products' && request.resource.data.handlingType in ['Curah', 'Pallet'] && request.resource.data.totalStock is number && request.resource.data.totalStock >= 0 && request.resource.data.updatedAt == request.time) ||
+          (col == 'warehouseLocations' && request.resource.data.capacityZak is number && request.resource.data.capacityZak >= 1 && request.resource.data.occupiedZak is number && request.resource.data.occupiedZak >= 0 && request.resource.data.updatedAt == request.time) ||
+          (col == 'stockBatches' && request.resource.data.initialQty is number && request.resource.data.initialQty > 0 && request.resource.data.remainingQty == request.resource.data.initialQty && request.resource.data.status == 'active' && request.resource.data.updatedAt == request.time) ||
+          (col == 'shipments' && request.resource.data.totalQty is number && request.resource.data.totalQty > 0 && request.resource.data.status == 'Dikirim' && request.resource.data.updatedAt == request.time) ||
+          (col == 'stockMovements' && request.resource.data.qty is number && request.resource.data.balanceAfter is number && request.resource.data.balanceAfter >= 0) ||
+          (col == 'stockOpnames' && request.resource.data.physicalQty is number && request.resource.data.physicalQty >= 0) ||
+          (col == 'transactions' && request.resource.data.totalAmount is number && request.resource.data.totalAmount >= 0 && request.resource.data.paidAmount is number && request.resource.data.paidAmount >= 0 && request.resource.data.paidAmount <= request.resource.data.totalAmount && request.resource.data.updatedAt == request.time) ||
+          (col == 'inspections' && request.resource.data.category in ['FORKLIFT', 'GENSET', 'MESIN_WRAPP', 'BANGUNAN'] && request.resource.data.overallStatus in ['Layak', 'Perlu Perawatan', 'Rusak'] && request.resource.data.updatedAt == request.time) ||
+          (col == 'warehouseMeta' && docId == 'meta_bma_semarang' && request.resource.data.sampleSeeded is bool)
+        );
+
+      allow update: if resource.data.ownerId == 'bma_semarang' &&
+        request.resource.data.ownerId == 'bma_semarang' &&
+        request.resource.data.updatedAt == request.time && (
+          (col == 'products' && request.resource.data.sku == resource.data.sku && request.resource.data.handlingType in ['Curah', 'Pallet'] && request.resource.data.totalStock is number && request.resource.data.totalStock >= 0) ||
+          (col == 'warehouseLocations' && request.resource.data.capacityZak is number && request.resource.data.capacityZak >= 1 && request.resource.data.occupiedZak is number && request.resource.data.occupiedZak >= 0) ||
+          (col == 'stockBatches' && request.resource.data.productId == resource.data.productId && request.resource.data.remainingQty is number && request.resource.data.remainingQty >= 0 && request.resource.data.status in ['active', 'depleted']) ||
+          (col == 'shipments' && resource.data.status != 'Selesai' && request.resource.data.status == 'Selesai') ||
+          (col == 'transactions' && request.resource.data.paidAmount is number && request.resource.data.paidAmount >= 0 && request.resource.data.paidAmount <= resource.data.totalAmount) ||
+          (col == 'inspections' && request.resource.data.overallStatus in ['Layak', 'Perlu Perawatan', 'Rusak'])
+        );
+    }
+  }
+}

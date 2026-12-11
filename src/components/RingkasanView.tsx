@@ -819,6 +819,7 @@ export const RingkasanView: React.FC<RingkasanViewProps> = ({
                         </div>
                         <div className="text-[11px] text-slate-500 mt-0.5">
                           Masuk: {formatDateTimeID(b.receivedAt?.toDate?.())} · Supplier: {b.supplier}
+                          {b.inboundSource ? ` · ${b.inboundSource}` : ''}
                         </div>
                       </div>
                       <div className="text-right shrink-0">

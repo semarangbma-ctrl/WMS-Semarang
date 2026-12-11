@@ -16,6 +16,7 @@ import {
   DispatchMode,
   FifoAllocation,
   HandlingType,
+  InboundSource,
   InspectionChecklistItem,
   InspectionOverallStatus,
   PaymentStatus,
@@ -58,17 +59,19 @@ export interface MultiLotLineInput {
 
 export interface AddInboundMultiLotInput {
   ownerId: string;
-  productId: string;
+  productId?: string;
+  newProduct?: {
+    sku: string;
+    name: string;
+    grade: string;
+    supplier: string;
+    handlingType: HandlingType;
+  };
   receiptNo: string;
-  supplier: string;
+  inboundSource: InboundSource;
   receivedAt: Date;
   note: string;
   lots: MultiLotLineInput[];
-  recordTransaction: boolean;
-  paymentMethod: string;
-  paymentStatus: PaymentStatus;
-  paidAmount: number;
-  dueDate: string;
 }
 
 export interface ProcessShipmentInput {
@@ -332,7 +335,28 @@ export async function addInboundMultiLot(
     }
   }
 
-  const productRef = doc(db, 'products', input.productId);
+  if (!input.productId && !input.newProduct) {
+    throw new Error('Isi atau pilih Master SKU terlebih dahulu.');
+  }
+
+  if (input.newProduct) {
+    const skuErr = validateSku(input.newProduct.sku);
+    if (skuErr) throw new Error(skuErr);
+    if (!input.newProduct.name.trim()) {
+      throw new Error('Nama Barang wajib diisi untuk SKU baru.');
+    }
+    if (!input.newProduct.grade.trim()) {
+      throw new Error('Grade wajib diisi untuk SKU baru.');
+    }
+    if (!input.newProduct.supplier.trim()) {
+      throw new Error('Nama Supplier wajib diisi untuk SKU baru.');
+    }
+  }
+
+  const isNewProduct = !input.productId && Boolean(input.newProduct);
+  const productRef = input.productId
+    ? doc(db, 'products', input.productId)
+    : doc(collection(db, 'products'));
   const uniqueLocationIds = Array.from(new Set(input.lots.map((l) => l.locationId)));
   const cleanReceiptNo = sanitizeText(
     input.receiptNo || `MSK-${Date.now().toString().slice(-6)}`,
@@ -343,11 +367,41 @@ export async function addInboundMultiLot(
 
   try {
     await runTransaction(db, async (tx) => {
-      const productSnap = await tx.get(productRef);
-      if (!productSnap.exists()) {
-        throw new Error('Master SKU tidak ditemukan.');
+      let resolvedProductId = productRef.id;
+      let pData: {
+        sku: string;
+        name: string;
+        grade: string;
+        supplier: string;
+        handlingType: HandlingType;
+        totalStock: number;
+      };
+
+      if (!isNewProduct) {
+        const productSnap = await tx.get(productRef);
+        if (!productSnap.exists()) {
+          throw new Error('Master SKU tidak ditemukan.');
+        }
+        const raw = productSnap.data();
+        pData = {
+          sku: String(raw.sku),
+          name: String(raw.name),
+          grade: String(raw.grade),
+          supplier: String(raw.supplier),
+          handlingType: (raw.handlingType as HandlingType) || 'Curah',
+          totalStock: Number(raw.totalStock ?? 0),
+        };
+      } else {
+        const np = input.newProduct!;
+        pData = {
+          sku: sanitizeText(np.sku, BLUEPRINT_LIMITS.skuMax).toUpperCase(),
+          name: sanitizeText(np.name, BLUEPRINT_LIMITS.nameMax),
+          grade: sanitizeText(np.grade, BLUEPRINT_LIMITS.gradeMax),
+          supplier: sanitizeText(np.supplier, BLUEPRINT_LIMITS.supplierMax),
+          handlingType: np.handlingType,
+          totalStock: 0,
+        };
       }
-      const pData = productSnap.data();
 
       const locSnaps = await Promise.all(
         uniqueLocationIds.map((locId) =>
@@ -375,23 +429,35 @@ export async function addInboundMultiLot(
 
       const qtyPerLocationAdd = new Map<string, number>();
       let totalAddedZak = 0;
-      let totalCostValue = 0;
 
       for (const lot of input.lots) {
         const q = Math.floor(lot.qtyZak);
         totalAddedZak += q;
-        totalCostValue += q * Math.max(0, Number(lot.unitCost) || 0);
         qtyPerLocationAdd.set(
           lot.locationId,
           (qtyPerLocationAdd.get(lot.locationId) ?? 0) + q
         );
       }
 
-      const currentProductTotal = Number(pData.totalStock ?? 0);
-      tx.update(productRef, {
-        totalStock: currentProductTotal + totalAddedZak,
-        updatedAt: serverTimestamp(),
-      });
+      const currentProductTotal = pData.totalStock;
+      if (isNewProduct) {
+        tx.set(productRef, {
+          ownerId: input.ownerId,
+          sku: pData.sku,
+          name: pData.name,
+          grade: pData.grade,
+          supplier: pData.supplier,
+          handlingType: pData.handlingType,
+          totalStock: totalAddedZak,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        tx.update(productRef, {
+          totalStock: currentProductTotal + totalAddedZak,
+          updatedAt: serverTimestamp(),
+        });
+      }
 
       for (const [locId, addQty] of qtyPerLocationAdd.entries()) {
         const locInfo = locMap.get(locId)!;
@@ -418,24 +484,22 @@ export async function addInboundMultiLot(
 
         tx.set(batchRef, {
           ownerId: input.ownerId,
-          productId: input.productId,
-          sku: String(pData.sku),
-          productName: String(pData.name),
-          grade: String(pData.grade),
-          handlingType: String(pData.handlingType),
+          productId: resolvedProductId,
+          sku: pData.sku,
+          productName: pData.name,
+          grade: pData.grade,
+          handlingType: pData.handlingType,
           batchCode: cleanLotCode,
           receiptNo: cleanReceiptNo,
           locationId: lot.locationId,
           areaName: locInfo.area,
           rackLocation: locInfo.areaNo,
-          supplier: sanitizeText(
-            input.supplier || String(pData.supplier),
-            BLUEPRINT_LIMITS.supplierMax
-          ),
+          supplier: pData.supplier,
           initialQty: q,
           remainingQty: q,
           unitCost: Math.max(0, Number(lot.unitCost) || 0),
           receivedAt: Timestamp.fromDate(input.receivedAt),
+          inboundSource: input.inboundSource,
           status: 'active',
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -445,51 +509,22 @@ export async function addInboundMultiLot(
           ownerId: input.ownerId,
           type: 'INBOUND',
           referenceNo: cleanReceiptNo,
-          productId: input.productId,
-          sku: String(pData.sku),
-          productName: String(pData.name),
+          productId: resolvedProductId,
+          sku: pData.sku,
+          productName: pData.name,
           batchCode: cleanLotCode,
           rackLocation: locInfo.areaNo,
           qty: q,
           balanceAfter: runningBalance,
           unit: 'Zak',
+          inboundSource: input.inboundSource,
           note: sanitizeText(
-            input.note || `Masuk multi-lot dari ${input.supplier || pData.supplier}`,
+            input.note
+              ? `[${input.inboundSource}] ${input.note}`
+              : `[${input.inboundSource}] Masuk multi-lot dari ${pData.supplier}`,
             BLUEPRINT_LIMITS.movementNoteMax
           ),
           createdAt: serverTimestamp(),
-        });
-      }
-
-      if (input.recordTransaction && totalCostValue > 0) {
-        const txRef = doc(collection(db, 'transactions'));
-        const clampedPaid = Math.min(
-          totalCostValue,
-          Math.max(0, Number(input.paidAmount) || 0)
-        );
-        tx.set(txRef, {
-          ownerId: input.ownerId,
-          txType: 'PEMBELIAN',
-          referenceNo: cleanReceiptNo,
-          counterparty: sanitizeText(
-            input.supplier || String(pData.supplier),
-            BLUEPRINT_LIMITS.supplierMax
-          ),
-          description: sanitizeText(
-            `${pData.name} (${input.lots.length} Lot, ${totalAddedZak} zak)`,
-            200
-          ),
-          totalQtyZak: totalAddedZak,
-          totalAmount: totalCostValue,
-          paidAmount:
-            input.paymentStatus === 'Lunas' ? totalCostValue : clampedPaid,
-          paymentStatus: input.paymentStatus,
-          paymentMethod: sanitizeText(input.paymentMethod || 'Transfer Bank', 50),
-          dueDate: sanitizeText(input.dueDate || '', 30),
-          notes: sanitizeText(input.note || 'Pembelian stok multi-lot', 200),
-          txDate: Timestamp.fromDate(input.receivedAt),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
         });
       }
     });
@@ -499,7 +534,8 @@ export async function addInboundMultiLot(
     if (
       error instanceof Error &&
       (error.message.includes('Master SKU') ||
-        error.message.includes('Lokasi penyimpanan'))
+        error.message.includes('Lokasi penyimpanan') ||
+        error.message.includes('Nama '))
     ) {
       throw error;
     }

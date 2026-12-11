@@ -45,6 +45,7 @@ import {
   BLUEPRINT_LIMITS,
   DispatchMode,
   HandlingType,
+  InboundSource,
   PaymentStatus,
   Product,
   Shipment,
@@ -147,9 +148,16 @@ export const StokView: React.FC<StokViewProps> = ({
   const [editLocError, setEditLocError] = useState<string | null>(null);
 
   // === STATE SUBMENU 2: BARANG MASUK (MULTI-LOT) ===
-  const [inProductId, setInProductId] = useState('');
+  const [inSkuInput, setInSkuInput] = useState('');
+  const [inSkuInitialized, setInSkuInitialized] = useState(false);
+  const [inSkuFocused, setInSkuFocused] = useState(false);
+  const [inNewName, setInNewName] = useState('');
+  const [inNewGrade, setInNewGrade] = useState('Injection Grade');
+  const [inNewSupplier, setInNewSupplier] = useState('');
+  const [inNewHandling, setInNewHandling] = useState<HandlingType>('Curah');
+  const [inInboundSource, setInInboundSource] =
+    useState<InboundSource>('Barang Bukit');
   const [inReceiptNo, setInReceiptNo] = useState('');
-  const [inSupplier, setInSupplier] = useState('');
   const [inReceivedDate, setInReceivedDate] = useState(() =>
     new Date().toISOString().slice(0, 10)
   );
@@ -157,11 +165,6 @@ export const StokView: React.FC<StokViewProps> = ({
   const [inLots, setInLots] = useState<MultiLotLineInput[]>([
     { batchCode: '', locationId: '', qtyZak: 50, unitCost: 485000 },
   ]);
-  const [inRecordTx, setInRecordTx] = useState(true);
-  const [inPayStatus, setInPayStatus] = useState<PaymentStatus>('Belum Lunas');
-  const [inPayMethod, setInPayMethod] = useState('Transfer Bank');
-  const [inPaidAmount, setInPaidAmount] = useState(0);
-  const [inDueDate, setInDueDate] = useState('');
   const [inSaving, setInSaving] = useState(false);
   const [inFeedback, setInFeedback] = useState<{
     type: 'ok' | 'err';
@@ -233,14 +236,14 @@ export const StokView: React.FC<StokViewProps> = ({
 
   // Auto-select first product / location for forms
   useEffect(() => {
-    if (!inProductId && products.length > 0) {
-      setInProductId(products[0].id);
-      setInSupplier(products[0].supplier);
+    if (!inSkuInitialized && products.length > 0) {
+      setInSkuInput(products[0].sku);
+      setInSkuInitialized(true);
     }
     if (!outProductId && products.length > 0) {
       setOutProductId(products[0].id);
     }
-  }, [products, inProductId, outProductId]);
+  }, [products, inSkuInitialized, outProductId]);
 
   useEffect(() => {
     if (locations.length > 0) {
@@ -484,30 +487,45 @@ export const StokView: React.FC<StokViewProps> = ({
   };
 
   // === HANDLER BARANG MASUK MULTI-LOT ===
-  const selectedInboundProduct = useMemo(
-    () => products.find((p) => p.id === inProductId) ?? null,
-    [products, inProductId]
-  );
+  const selectedInboundProduct = useMemo(() => {
+    const normalized = inSkuInput.trim().toUpperCase();
+    if (!normalized) return null;
+    return products.find((p) => p.sku.toUpperCase() === normalized) ?? null;
+  }, [products, inSkuInput]);
+
+  const inboundSkuSuggestions = useMemo(() => {
+    const q = inSkuInput.trim().toLowerCase();
+    if (!q) return products.slice(0, 12);
+    return products
+      .filter(
+        (p) =>
+          p.sku.toLowerCase().includes(q) ||
+          p.name.toLowerCase().includes(q) ||
+          p.grade.toLowerCase().includes(q) ||
+          p.supplier.toLowerCase().includes(q)
+      )
+      .slice(0, 12);
+  }, [products, inSkuInput]);
+
+  const isManualNewSku =
+    inSkuInput.trim().length >= BLUEPRINT_LIMITS.skuMin &&
+    !selectedInboundProduct;
+
+  const effectiveInboundHandling: HandlingType = selectedInboundProduct
+    ? selectedInboundProduct.handlingType
+    : inNewHandling;
 
   const inboundTotals = useMemo(() => {
     const totalZak = inLots.reduce(
       (s, l) => s + (Number.isFinite(l.qtyZak) ? Math.max(0, l.qtyZak) : 0),
       0
     );
-    const totalValue = inLots.reduce(
-      (s, l) =>
-        s +
-        Math.max(0, l.qtyZak || 0) * Math.max(0, l.unitCost || 0),
-      0
-    );
-    const handling = selectedInboundProduct?.handlingType ?? 'Curah';
     return {
       totalZak,
       totalKg: calculateWeightKg(totalZak),
-      totalPallets: calculatePalletEstimate(totalZak, handling),
-      totalValue,
+      totalPallets: calculatePalletEstimate(totalZak, effectiveInboundHandling),
     };
-  }, [inLots, selectedInboundProduct]);
+  }, [inLots, effectiveInboundHandling]);
 
   const handleAddLotRow = () => {
     setInLots((prev) => [
@@ -528,8 +546,12 @@ export const StokView: React.FC<StokViewProps> = ({
   const handleSubmitInbound = async (e: React.FormEvent) => {
     e.preventDefault();
     setInFeedback(null);
-    if (!inProductId) {
-      setInFeedback({ type: 'err', msg: 'Pilih Master SKU terlebih dahulu.' });
+    const trimmedSku = inSkuInput.trim();
+    if (!trimmedSku) {
+      setInFeedback({
+        type: 'err',
+        msg: 'Ketik atau pilih Master SKU terlebih dahulu.',
+      });
       return;
     }
     if (locations.length === 0) {
@@ -546,25 +568,33 @@ export const StokView: React.FC<StokViewProps> = ({
         inReceiptNo.trim() || `MSK-${Date.now().toString().slice(-6)}`;
       await addInboundMultiLot({
         ownerId,
-        productId: inProductId,
+        productId: selectedInboundProduct?.id,
+        newProduct: selectedInboundProduct
+          ? undefined
+          : {
+              sku: trimmedSku,
+              name: inNewName,
+              grade: inNewGrade,
+              supplier: inNewSupplier,
+              handlingType: inNewHandling,
+            },
         receiptNo: receipt,
-        supplier: inSupplier || selectedInboundProduct?.supplier || 'Supplier',
+        inboundSource: inInboundSource,
         receivedAt: new Date(`${inReceivedDate}T08:00:00`),
         note: inNote,
         lots: inLots,
-        recordTransaction: inRecordTx,
-        paymentMethod: inPayMethod,
-        paymentStatus: inPayStatus,
-        paidAmount: inPaidAmount,
-        dueDate: inDueDate,
       });
 
       setInFeedback({
         type: 'ok',
-        msg: `Penerimaan ${inLots.length} lot (${formatNumberID(inboundTotals.totalZak)} zak / ${formatNumberID(inboundTotals.totalKg)} kg) berhasil disimpan.`,
+        msg: `Penerimaan ${inInboundSource} (${inLots.length} lot · ${formatNumberID(inboundTotals.totalZak)} zak / ${formatNumberID(inboundTotals.totalKg)} kg) berhasil disimpan.`,
       });
       setInReceiptNo('');
       setInNote('');
+      if (!selectedInboundProduct) {
+        setInNewName('');
+        setInNewSupplier('');
+      }
       setInLots([
         {
           batchCode: '',
@@ -1791,6 +1821,7 @@ export const StokView: React.FC<StokViewProps> = ({
                                   </div>
                                   <div className="text-[11px] text-slate-500 mt-0.5">
                                     Masuk: {formatDateTimeID(b.receivedAt?.toDate?.())} · {b.supplier}
+                                    {b.inboundSource ? ` · ${b.inboundSource}` : ''}
                                   </div>
                                 </div>
                                 <div className="text-right font-mono tabular-nums shrink-0">
@@ -2024,21 +2055,21 @@ export const StokView: React.FC<StokViewProps> = ({
       {activeSubMenu === 'masuk' && (
         <form
           onSubmit={handleSubmitInbound}
-          className="bg-white border border-slate-200 rounded-xl overflow-hidden"
+          className="bg-white border border-emerald-200/80 rounded-xl overflow-hidden"
         >
-          <div className="px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="px-6 py-4 border-b border-emerald-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
                 Pencatatan Barang Masuk (Multi-Lot)
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Satu kali kedatangan barang dapat langsung memecah ke banyak Nomor Lot dan Lokasi No Area.
+                Ketik manual Master SKU atau pilih dari daftar — Grade dan Supplier otomatis mengikuti Master SKU.
               </p>
             </div>
-            {selectedInboundProduct && (
-              <div className="text-xs font-mono text-slate-700 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg">
-                {selectedInboundProduct.handlingType} ·{' '}
-                {getZakPerPallet(selectedInboundProduct.handlingType)} zak/pallet · 25 kg/zak
+            {(selectedInboundProduct || isManualNewSku) && (
+              <div className="text-xs font-mono text-emerald-900 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg shrink-0">
+                {effectiveInboundHandling} ·{' '}
+                {getZakPerPallet(effectiveInboundHandling)} zak/pallet · 25 kg/zak
               </div>
             )}
           </div>
@@ -2061,31 +2092,204 @@ export const StokView: React.FC<StokViewProps> = ({
               </div>
             )}
 
+            {/* Pilihan Jenis Barang Masuk: Barang Bukit atau Alokasi */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-slate-700">
+                Jenis Barang Masuk
+              </label>
+              <div className="grid grid-cols-2 gap-2.5 max-w-md">
+                {(['Barang Bukit', 'Alokasi'] as InboundSource[]).map((src) => {
+                  const active = inInboundSource === src;
+                  return (
+                    <button
+                      key={src}
+                      type="button"
+                      onClick={() => setInInboundSource(src)}
+                      className={`px-4 py-2.5 min-h-[44px] text-xs sm:text-sm font-semibold rounded-lg border transition-colors ${
+                        active
+                          ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
+                          : 'bg-white text-slate-700 border-emerald-200/80 hover:bg-emerald-50 hover:text-emerald-950'
+                      }`}
+                    >
+                      {src}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Header Kedatangan */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {/* Master SKU (ketik manual + autocomplete dari Master SKU) */}
+              <div className="relative">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Master SKU (Ketik Manual / Pilih)
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={inSkuInput}
+                    onFocus={() => setInSkuFocused(true)}
+                    onBlur={() => setTimeout(() => setInSkuFocused(false), 150)}
+                    onChange={(e) => {
+                      setInSkuInput(e.target.value);
+                      setInSkuFocused(true);
+                    }}
+                    placeholder="Ketik kode SKU, misal: PP-INJ-TRILENE"
+                    required
+                    className="w-full pl-3 pr-8 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                  />
+                  {inSkuInput && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInSkuInput('');
+                        setInSkuFocused(true);
+                      }}
+                      aria-label="Hapus ketikan SKU"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {inSkuFocused && inboundSkuSuggestions.length > 0 && (
+                  <div className="wms-scroll absolute z-30 left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-emerald-200 rounded-lg shadow-lg divide-y divide-slate-100">
+                    {inboundSkuSuggestions.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setInSkuInput(p.sku);
+                          setInSkuFocused(false);
+                        }}
+                        className="w-full text-left px-3 py-2 hover:bg-emerald-50 transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-xs font-semibold text-emerald-900">
+                            {p.sku}
+                          </span>
+                          <span className="text-[11px] text-slate-500">
+                            {p.handlingType}
+                          </span>
+                        </div>
+                        <div className="text-xs text-slate-700 truncate">
+                          {p.name}
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate">
+                          {p.grade} · {p.supplier}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {selectedInboundProduct ? (
+                  <p className="text-[11px] text-emerald-700 mt-1">
+                    Terhubung ke Master SKU ({selectedInboundProduct.handlingType})
+                  </p>
+                ) : isManualNewSku ? (
+                  <p className="text-[11px] text-amber-700 mt-1">
+                    SKU baru — lengkapi Nama Barang, Grade & Supplier untuk disimpan otomatis ke Master SKU.
+                  </p>
+                ) : null}
+              </div>
+
+              {/* Nama Barang */}
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Pilih Master SKU
+                  Nama Barang (Otomatis dari Master SKU)
                 </label>
-                <select
-                  value={inProductId}
-                  onChange={(e) => {
-                    const pid = e.target.value;
-                    setInProductId(pid);
-                    const found = products.find((p) => p.id === pid);
-                    if (found) setInSupplier(found.supplier);
-                  }}
-                  required
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
-                >
-                  <option value="">-- Pilih SKU Biji Plastik --</option>
-                  {products.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.sku} — {p.name} ({p.handlingType})
-                    </option>
-                  ))}
-                </select>
+                <input
+                  type="text"
+                  value={
+                    selectedInboundProduct
+                      ? selectedInboundProduct.name
+                      : inNewName
+                  }
+                  onChange={(e) => setInNewName(e.target.value)}
+                  readOnly={Boolean(selectedInboundProduct)}
+                  required={isManualNewSku}
+                  placeholder={
+                    selectedInboundProduct
+                      ? ''
+                      : 'Isi nama barang jika SKU baru'
+                  }
+                  className={`w-full px-3 py-2 text-sm border rounded-lg ${
+                    selectedInboundProduct
+                      ? 'bg-emerald-50/50 border-emerald-200 text-slate-800'
+                      : 'border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600'
+                  }`}
+                />
               </div>
+
+              {/* Grade (otomatis mengikuti Master SKU) */}
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Grade (Otomatis dari Master SKU)
+                </label>
+                <input
+                  type="text"
+                  value={
+                    selectedInboundProduct
+                      ? selectedInboundProduct.grade
+                      : inNewGrade
+                  }
+                  onChange={(e) => setInNewGrade(e.target.value)}
+                  readOnly={Boolean(selectedInboundProduct)}
+                  required={isManualNewSku}
+                  placeholder="Injection / Blowing / Film"
+                  className={`w-full px-3 py-2 text-sm border rounded-lg ${
+                    selectedInboundProduct
+                      ? 'bg-emerald-50/50 border-emerald-200 text-slate-800'
+                      : 'border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600'
+                  }`}
+                />
+              </div>
+
+              {/* Nama Supplier (otomatis mengikuti Master SKU) */}
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Nama Supplier (Otomatis dari Master SKU)
+                </label>
+                <input
+                  type="text"
+                  value={
+                    selectedInboundProduct
+                      ? selectedInboundProduct.supplier
+                      : inNewSupplier
+                  }
+                  onChange={(e) => setInNewSupplier(e.target.value)}
+                  readOnly={Boolean(selectedInboundProduct)}
+                  required={isManualNewSku}
+                  placeholder="Isi nama supplier jika SKU baru"
+                  className={`w-full px-3 py-2 text-sm border rounded-lg ${
+                    selectedInboundProduct
+                      ? 'bg-emerald-50/50 border-emerald-200 text-slate-800'
+                      : 'border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600'
+                  }`}
+                />
+              </div>
+
+              {isManualNewSku && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Curah / Pallet (SKU Baru)
+                  </label>
+                  <select
+                    value={inNewHandling}
+                    onChange={(e) =>
+                      setInNewHandling(e.target.value as HandlingType)
+                    }
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                  >
+                    <option value="Curah">Curah (50 zak/plt)</option>
+                    <option value="Pallet">Pallet (55 zak/plt)</option>
+                  </select>
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -2096,21 +2300,7 @@ export const StokView: React.FC<StokViewProps> = ({
                   value={inReceiptNo}
                   onChange={(e) => setInReceiptNo(e.target.value)}
                   placeholder="Otomatis jika dikosongkan"
-                  className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Supplier
-                </label>
-                <input
-                  type="text"
-                  value={inSupplier}
-                  onChange={(e) => setInSupplier(e.target.value)}
-                  placeholder="Nama supplier"
-                  required
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
                 />
               </div>
 
@@ -2123,7 +2313,7 @@ export const StokView: React.FC<StokViewProps> = ({
                   value={inReceivedDate}
                   onChange={(e) => setInReceivedDate(e.target.value)}
                   required
-                  className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg"
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
                 />
               </div>
             </div>
@@ -2162,7 +2352,7 @@ export const StokView: React.FC<StokViewProps> = ({
                       const rowKg = calculateWeightKg(row.qtyZak || 0);
                       const rowPlt = calculatePalletEstimate(
                         row.qtyZak || 0,
-                        selectedInboundProduct?.handlingType ?? 'Curah'
+                        effectiveInboundHandling
                       );
                       const targetLoc = locations.find(
                         (l) => l.id === row.locationId
@@ -2284,9 +2474,9 @@ export const StokView: React.FC<StokViewProps> = ({
               </div>
             </div>
 
-            {/* Opsi Transaksi & Catatan */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2 border-t border-slate-100">
-              <div className="space-y-3">
+            {/* Catatan Penerimaan & Ringkasan */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2 border-t border-emerald-100 items-end">
+              <div className="lg:col-span-6 space-y-1.5">
                 <label className="block text-xs font-medium text-slate-700">
                   Catatan Penerimaan
                 </label>
@@ -2295,104 +2485,35 @@ export const StokView: React.FC<StokViewProps> = ({
                   value={inNote}
                   onChange={(e) => setInNote(e.target.value)}
                   placeholder="Catatan kondisi barang / nomor kontainer / sopir..."
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
                 />
-
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg grid grid-cols-3 gap-3 text-xs">
-                  <div>
-                    <div className="text-slate-500">Total Masuk</div>
-                    <div className="text-sm font-bold font-mono text-slate-900 tabular-nums">
-                      {formatNumberID(inboundTotals.totalZak)} zak
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-slate-500">Total Berat</div>
-                    <div className="text-sm font-bold font-mono text-slate-900 tabular-nums">
-                      {formatNumberID(inboundTotals.totalKg)} kg
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-slate-500">Est. Pallet</div>
-                    <div className="text-sm font-bold font-mono text-slate-900 tabular-nums">
-                      {formatNumberID(inboundTotals.totalPallets, 1)} plt
-                    </div>
-                  </div>
-                </div>
               </div>
 
-              <div className="space-y-3 border border-slate-200 rounded-lg p-4">
-                <label className="flex items-center gap-2 text-sm font-medium text-slate-800 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={inRecordTx}
-                    onChange={(e) => setInRecordTx(e.target.checked)}
-                    className="rounded border-slate-300"
-                  />
-                  Catat otomatis ke Rekap Transaksi Pembelian Supplier
-                </label>
-
-                {inRecordTx && (
-                  <div className="grid grid-cols-2 gap-3 pt-1">
-                    <div>
-                      <label className="block text-xs text-slate-600 mb-1">
-                        Status Bayar
-                      </label>
-                      <select
-                        value={inPayStatus}
-                        onChange={(e) =>
-                          setInPayStatus(e.target.value as PaymentStatus)
-                        }
-                        className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-md bg-white"
-                      >
-                        <option value="Belum Lunas">Belum Lunas</option>
-                        <option value="Sebagian">Sebagian (DP)</option>
-                        <option value="Lunas">Lunas</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs text-slate-600 mb-1">
-                        Metode Bayar
-                      </label>
-                      <select
-                        value={inPayMethod}
-                        onChange={(e) => setInPayMethod(e.target.value)}
-                        className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-md bg-white"
-                      >
-                        <option value="Transfer Bank">Transfer Bank</option>
-                        <option value="Giro / Tempo">Giro / Tempo</option>
-                        <option value="Tunai">Tunai</option>
-                      </select>
-                    </div>
-                    {inPayStatus === 'Sebagian' && (
-                      <div>
-                        <label className="block text-xs text-slate-600 mb-1">
-                          Nominal DP (Rp)
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          value={inPaidAmount}
-                          onChange={(e) => setInPaidAmount(Number(e.target.value))}
-                          className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-200 rounded-md"
-                        />
-                      </div>
-                    )}
-                    <div>
-                      <label className="block text-xs text-slate-600 mb-1">
-                        Jatuh Tempo
-                      </label>
-                      <input
-                        type="date"
-                        value={inDueDate}
-                        onChange={(e) => setInDueDate(e.target.value)}
-                        className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-200 rounded-md"
-                      />
-                    </div>
-                    <div className="col-span-2 text-xs text-slate-600 font-mono">
-                      Total Nilai Pembelian: {formatCurrencyIDR(inboundTotals.totalValue)}
-                    </div>
+              <div className="lg:col-span-6 p-4 bg-emerald-50/50 border border-emerald-200/80 rounded-lg grid grid-cols-4 gap-3 text-xs">
+                <div>
+                  <div className="text-slate-500">Jenis Masuk</div>
+                  <div className="text-sm font-bold text-emerald-800">
+                    {inInboundSource}
                   </div>
-                )}
+                </div>
+                <div>
+                  <div className="text-slate-500">Total Masuk</div>
+                  <div className="text-sm font-bold font-mono text-slate-900 tabular-nums">
+                    {formatNumberID(inboundTotals.totalZak)} zak
+                  </div>
+                </div>
+                <div>
+                  <div className="text-slate-500">Total Berat</div>
+                  <div className="text-sm font-bold font-mono text-slate-900 tabular-nums">
+                    {formatNumberID(inboundTotals.totalKg)} kg
+                  </div>
+                </div>
+                <div>
+                  <div className="text-slate-500">Est. Pallet</div>
+                  <div className="text-sm font-bold font-mono text-slate-900 tabular-nums">
+                    {formatNumberID(inboundTotals.totalPallets, 1)} plt
+                  </div>
+                </div>
               </div>
             </div>
 

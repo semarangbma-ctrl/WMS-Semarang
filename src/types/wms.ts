@@ -37,6 +37,8 @@ export type TransactionType = 'PEMBELIAN' | 'PENJUALAN';
 export type PaymentStatus = 'Belum Lunas' | 'Sebagian' | 'Lunas';
 export type InspectionOverallStatus = 'Layak' | 'Perlu Perawatan' | 'Rusak';
 export type ChecklistCondition = 'Baik' | 'Cukup' | 'Bermasalah';
+export type InboundSource = 'Barang Bukit' | 'Alokasi';
+export type InboundSource = 'Barang Bukit' | 'Alokasi';
 
 export const KG_PER_ZAK = 25;
 export const ZAK_PER_PALLET_CURAH = 50;
@@ -119,6 +121,7 @@ export interface StockBatch {
   remainingQty: number;
   unitCost: number;
   receivedAt: Timestamp;
+  inboundSource?: InboundSource;
   status: BatchStatus;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
@@ -179,6 +182,7 @@ export interface StockMovement {
   qty: number;
   balanceAfter: number;
   unit: string;
+  inboundSource?: InboundSource;
   note: string;
   createdAt: Timestamp | null;
 }

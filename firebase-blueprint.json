@@ -232,6 +232,11 @@
           "format": "date-time",
           "description": "Waktu kedatangan barang untuk penentuan urutan FIFO"
         },
+        "inboundSource": {
+          "type": "string",
+          "enum": ["Barang Bukit", "Alokasi"],
+          "description": "Jenis asal barang masuk: Barang Bukit atau Alokasi"
+        },
         "status": {
           "type": "string",
           "enum": ["active", "depleted"],
@@ -319,6 +324,7 @@
         "qty": { "type": "number" },
         "balanceAfter": { "type": "number" },
         "unit": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "inboundSource": { "type": "string", "enum": ["Barang Bukit", "Alokasi"] },
         "note": { "type": "string", "maxLength": 200 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
